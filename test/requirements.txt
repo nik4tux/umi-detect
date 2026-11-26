@@ -2,7 +2,8 @@
 -r ../requirements.txt
 
 # Provides the Python extractor when running with UMI_TOOLS=umi_tools.
-umi-tools
+# Alternatively, you may use pre-built release of umi-tools, such as umi-tools-rs
+#umi-tools
 
 # System dependencies (install separately from pip):
 # - Bash, GNU coreutils (including realpath, mktemp and tee), and diff.
