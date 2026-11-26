@@ -1,0 +1,15 @@
+Pairs: 100000
+Mode: full
+Conclusion: INCONCLUSIVE
+Header fields:
+  R1 sample_index_field: 82 distinct / 100000
+  R2 sample_index_field: 82 distinct / 100000
+Variable header candidates:
+Constant motifs (not necessarily technical):
+Clipping hypotheses (not confirmed UMI):
+Terminal UMI hypotheses:
+Warnings:
+High entropy or clipping alone does not establish UMI identity.
+Absent evidence does not exclude previously removed or index-read UMIs.
+Header sample index is not normally a UMI.
+Coordinate grouping uses aligned boundaries and splice blocks; partial UMI alignment may split groups. Clipping threshold 5% is heuristic. Adjacent controls use up to twice MaxEnd bases.

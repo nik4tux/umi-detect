@@ -1,0 +1,18 @@
+Pairs: 100000
+Mode: full
+Conclusion: REVIEW_REQUIRED
+Header fields:
+Variable header candidates:
+Constant motifs (not necessarily technical):
+Clipping hypotheses (not confirmed UMI):
+{'end': 'R2_5prime', 'length': 14, 'fraction': 0.5502, 'n': 58102}
+Terminal UMI hypotheses:
+{'end': 'R2_5prime', 'umi_length': 8, 'umi_entropy': 1.9735, 'adjacent_entropy': 1.7921, 'technical_length': 14, 'groups': 4129, 'umi_variable_groups': 1307, 'control_variable_groups': 322}
+Inferred layout: R2_5prime, 8 terminal UMI bases, 6 adjacent bases to discard.
+Suggested umi_tools extract arguments (review inferred layout before use):
+--extract-method=regex --bc-pattern2='^(?P<umi_1>.{8})(?P<discard_1>.{6}).*'
+Warnings:
+High entropy or clipping alone does not establish UMI identity.
+Absent evidence does not exclude previously removed or index-read UMIs.
+Header sample index is not normally a UMI.
+Coordinate grouping uses aligned boundaries and splice blocks; partial UMI alignment may split groups. Clipping threshold 5% is heuristic. Adjacent controls use up to twice MaxEnd bases.
