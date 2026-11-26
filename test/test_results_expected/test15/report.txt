@@ -1,0 +1,4 @@
+Single-end reads: 100000
+QNAME field: colon_extra
+UMI length: 10
+Distinct UMIs: 18741

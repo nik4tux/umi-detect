@@ -1,0 +1,7 @@
+{
+  "reads": 100000,
+  "layout": "single-end",
+  "field": "colon_extra",
+  "umi_length": 10,
+  "unique": 18741
+}

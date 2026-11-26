@@ -77,17 +77,21 @@ run_suite() {
     run_test "$test_number" full
   done
 
-  for test_number in 05 06 07 08 09 10 11 12 13 14; do
+  for test_number in 05 06 07 08 09 10 11 12 13 14 15 16 17; do
     case_id="test$test_number"
     printf 'Running %s\n' "$case_id"
     python -B "./$case_id.py" "$dir_test_data" "$dir_tmp_results"
     status=$?
-    if [ "$status" -eq 0 ]; then
-      printf 'PASS: %s\n' "$case_id"
-      passed=$((passed + 1))
-    else
+    if [ "$status" -ne 0 ]; then
       printf 'FAIL: %s verification failed (exit code %s).\n' "$case_id" "$status" >&2
       verification_failures=$((verification_failures + 1))
+    elif [ "$test_number" -ge 15 ] &&
+         ! ./compare_test_results.sh "$dir_tmp_results/$case_id" "$dir_expected_results/$case_id"; then
+      printf 'FAIL: %s did not match the reference reports.\n' "$case_id" >&2
+      comparison_failures=$((comparison_failures + 1))
+    else
+      printf 'PASS: %s\n' "$case_id"
+      passed=$((passed + 1))
     fi
   done
 

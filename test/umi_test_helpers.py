@@ -86,3 +86,27 @@ def run_detector(r1, r2, out, pairs):
         '--env', 'umi-detect-test00.env', '--mode', 'fast', '--pairs', str(pairs),
         '--r1', str(r1.resolve()), '--r2', str(r2.resolve()), '--out', str(out.resolve()),
     ], cwd=test_dir, capture_output=True, text=True)
+
+
+def verify_published_prefix_fixture(inputs, out, expected_pairs, prefix_lengths):
+    """Save the fast-mode reports and verify extraction against documented prefix lengths."""
+    # Sample the entire fixture and check that the expected number of pairs was analyzed.
+    run = run_detector(*inputs, out, expected_pairs)
+    require(run.returncode == 0, f'Fast mode failed: {run.stderr}')
+    report = load_report(out.parent, out.name)
+    require(report['pairs'] == expected_pairs, f'Expected {expected_pairs} input pairs')
+
+    # The published layout provides an independent pattern when fast mode emits no suggestion.
+    args = ['--extract-method=regex']
+    for mate, length in enumerate(prefix_lengths, start=1):
+        if length:
+            option = '--bc-pattern' if mate == 1 else '--bc-pattern2'
+            args.append(f'{option}=^(?P<umi_{mate}>.{{{length}}}).*')
+    extraction = out / 'extraction'
+    verify_extraction(
+        inputs, {'pairs': expected_pairs, 'umi_tools_pattern': {'umi_tools_args': args}},
+        extraction,
+        lambda r1, r2: r1[:prefix_lengths[0]] + r2[:prefix_lengths[1]],
+        [(length, 0) for length in prefix_lengths],
+        expected_pairs,
+    )

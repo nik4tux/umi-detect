@@ -1,0 +1,811 @@
+{
+  "pairs": 58141,
+  "sampling": "first N synchronized pairs (not random)",
+  "mode": "fast",
+  "headers": [
+    {
+      "mate": 1,
+      "field": "sample_index_field",
+      "n": 58141,
+      "unique": 1,
+      "entropy": -0.0,
+      "lengths": {
+        "17": 58141
+      },
+      "top": [
+        [
+          "TGGTCTAA+TCTCAAAG",
+          58141
+        ]
+      ]
+    },
+    {
+      "mate": 2,
+      "field": "sample_index_field",
+      "n": 58141,
+      "unique": 1,
+      "entropy": -0.0,
+      "lengths": {
+        "17": 58141
+      },
+      "top": [
+        [
+          "TGGTCTAA+TCTCAAAG",
+          58141
+        ]
+      ]
+    }
+  ],
+  "end_profiles": {
+    "R1_5prime": [
+      {
+        "position": 1,
+        "entropy": 1.983,
+        "major": "T",
+        "major_fraction": 0.3059
+      },
+      {
+        "position": 2,
+        "entropy": 1.9831,
+        "major": "T",
+        "major_fraction": 0.3069
+      },
+      {
+        "position": 3,
+        "entropy": 1.9812,
+        "major": "T",
+        "major_fraction": 0.3107
+      },
+      {
+        "position": 4,
+        "entropy": 1.9818,
+        "major": "T",
+        "major_fraction": 0.3115
+      },
+      {
+        "position": 5,
+        "entropy": 1.9814,
+        "major": "T",
+        "major_fraction": 0.3116
+      },
+      {
+        "position": 6,
+        "entropy": 1.983,
+        "major": "T",
+        "major_fraction": 0.3098
+      },
+      {
+        "position": 7,
+        "entropy": 1.9829,
+        "major": "T",
+        "major_fraction": 0.3089
+      },
+      {
+        "position": 8,
+        "entropy": 1.9829,
+        "major": "T",
+        "major_fraction": 0.3051
+      },
+      {
+        "position": 9,
+        "entropy": 1.9824,
+        "major": "T",
+        "major_fraction": 0.3038
+      },
+      {
+        "position": 10,
+        "entropy": 1.9846,
+        "major": "T",
+        "major_fraction": 0.3048
+      },
+      {
+        "position": 11,
+        "entropy": 0.37,
+        "major": "C",
+        "major_fraction": 0.9441
+      },
+      {
+        "position": 12,
+        "entropy": 1.2209,
+        "major": "T",
+        "major_fraction": 0.7101
+      },
+      {
+        "position": 13,
+        "entropy": 1.4744,
+        "major": "T",
+        "major_fraction": 0.533
+      },
+      {
+        "position": 14,
+        "entropy": 1.4618,
+        "major": "C",
+        "major_fraction": 0.554
+      },
+      {
+        "position": 15,
+        "entropy": 1.1319,
+        "major": "A",
+        "major_fraction": 0.5506
+      },
+      {
+        "position": 16,
+        "entropy": 1.4117,
+        "major": "C",
+        "major_fraction": 0.5362
+      },
+      {
+        "position": 17,
+        "entropy": 1.4376,
+        "major": "A",
+        "major_fraction": 0.5521
+      },
+      {
+        "position": 18,
+        "entropy": 0.895,
+        "major": "G",
+        "major_fraction": 0.8121
+      },
+      {
+        "position": 19,
+        "entropy": 1.7333,
+        "major": "A",
+        "major_fraction": 0.5337
+      },
+      {
+        "position": 20,
+        "entropy": 0.9753,
+        "major": "C",
+        "major_fraction": 0.7296
+      },
+      {
+        "position": 21,
+        "entropy": 0.8137,
+        "major": "C",
+        "major_fraction": 0.8271
+      },
+      {
+        "position": 22,
+        "entropy": 1.2601,
+        "major": "C",
+        "major_fraction": 0.7053
+      },
+      {
+        "position": 23,
+        "entropy": 1.1526,
+        "major": "T",
+        "major_fraction": 0.7208
+      },
+      {
+        "position": 24,
+        "entropy": 0.8727,
+        "major": "G",
+        "major_fraction": 0.8217
+      },
+      {
+        "position": 25,
+        "entropy": 1.5427,
+        "major": "T",
+        "major_fraction": 0.5271
+      },
+      {
+        "position": 26,
+        "entropy": 0.84,
+        "major": "C",
+        "major_fraction": 0.8094
+      },
+      {
+        "position": 27,
+        "entropy": 1.3343,
+        "major": "C",
+        "major_fraction": 0.6667
+      },
+      {
+        "position": 28,
+        "entropy": 1.2079,
+        "major": "C",
+        "major_fraction": 0.7125
+      },
+      {
+        "position": 29,
+        "entropy": 0.6011,
+        "major": "T",
+        "major_fraction": 0.898
+      },
+      {
+        "position": 30,
+        "entropy": 0.8013,
+        "major": "C",
+        "major_fraction": 0.8326
+      }
+    ],
+    "R1_3prime": [
+      {
+        "position": 1,
+        "entropy": 1.076,
+        "major": "A",
+        "major_fraction": 0.7702
+      },
+      {
+        "position": 2,
+        "entropy": 1.254,
+        "major": "T",
+        "major_fraction": 0.6508
+      },
+      {
+        "position": 3,
+        "entropy": 1.4165,
+        "major": "T",
+        "major_fraction": 0.667
+      },
+      {
+        "position": 4,
+        "entropy": 1.6316,
+        "major": "A",
+        "major_fraction": 0.5229
+      },
+      {
+        "position": 5,
+        "entropy": 1.3705,
+        "major": "T",
+        "major_fraction": 0.6678
+      },
+      {
+        "position": 6,
+        "entropy": 1.5202,
+        "major": "G",
+        "major_fraction": 0.537
+      },
+      {
+        "position": 7,
+        "entropy": 1.3704,
+        "major": "T",
+        "major_fraction": 0.6488
+      },
+      {
+        "position": 8,
+        "entropy": 1.1933,
+        "major": "G",
+        "major_fraction": 0.6871
+      },
+      {
+        "position": 9,
+        "entropy": 1.6393,
+        "major": "T",
+        "major_fraction": 0.5166
+      },
+      {
+        "position": 10,
+        "entropy": 1.2732,
+        "major": "C",
+        "major_fraction": 0.6467
+      },
+      {
+        "position": 11,
+        "entropy": 0.9933,
+        "major": "G",
+        "major_fraction": 0.7833
+      },
+      {
+        "position": 12,
+        "entropy": 1.5432,
+        "major": "G",
+        "major_fraction": 0.551
+      },
+      {
+        "position": 13,
+        "entropy": 1.6892,
+        "major": "C",
+        "major_fraction": 0.5585
+      },
+      {
+        "position": 14,
+        "entropy": 1.5591,
+        "major": "A",
+        "major_fraction": 0.5256
+      },
+      {
+        "position": 15,
+        "entropy": 1.3018,
+        "major": "C",
+        "major_fraction": 0.6669
+      },
+      {
+        "position": 16,
+        "entropy": 0.9526,
+        "major": "A",
+        "major_fraction": 0.8082
+      },
+      {
+        "position": 17,
+        "entropy": 0.8911,
+        "major": "G",
+        "major_fraction": 0.8088
+      },
+      {
+        "position": 18,
+        "entropy": 1.3574,
+        "major": "G",
+        "major_fraction": 0.6641
+      },
+      {
+        "position": 19,
+        "entropy": 1.056,
+        "major": "C",
+        "major_fraction": 0.7777
+      },
+      {
+        "position": 20,
+        "entropy": 0.9557,
+        "major": "G",
+        "major_fraction": 0.781
+      },
+      {
+        "position": 21,
+        "entropy": 1.4065,
+        "major": "C",
+        "major_fraction": 0.6689
+      },
+      {
+        "position": 22,
+        "entropy": 1.5815,
+        "major": "C",
+        "major_fraction": 0.534
+      },
+      {
+        "position": 23,
+        "entropy": 1.3565,
+        "major": "G",
+        "major_fraction": 0.6576
+      },
+      {
+        "position": 24,
+        "entropy": 1.7131,
+        "major": "C",
+        "major_fraction": 0.5457
+      },
+      {
+        "position": 25,
+        "entropy": 1.4923,
+        "major": "A",
+        "major_fraction": 0.6149
+      },
+      {
+        "position": 26,
+        "entropy": 1.5862,
+        "major": "A",
+        "major_fraction": 0.5381
+      },
+      {
+        "position": 27,
+        "entropy": 1.7449,
+        "major": "G",
+        "major_fraction": 0.5276
+      },
+      {
+        "position": 28,
+        "entropy": 1.6202,
+        "major": "T",
+        "major_fraction": 0.521
+      },
+      {
+        "position": 29,
+        "entropy": 1.3905,
+        "major": "G",
+        "major_fraction": 0.643
+      },
+      {
+        "position": 30,
+        "entropy": 1.6324,
+        "major": "T",
+        "major_fraction": 0.5161
+      }
+    ],
+    "R2_5prime": [
+      {
+        "position": 1,
+        "entropy": 1.9543,
+        "major": "T",
+        "major_fraction": 0.3428
+      },
+      {
+        "position": 2,
+        "entropy": 1.9348,
+        "major": "T",
+        "major_fraction": 0.3693
+      },
+      {
+        "position": 3,
+        "entropy": 1.9546,
+        "major": "T",
+        "major_fraction": 0.3419
+      },
+      {
+        "position": 4,
+        "entropy": 1.9508,
+        "major": "T",
+        "major_fraction": 0.3506
+      },
+      {
+        "position": 5,
+        "entropy": 1.9361,
+        "major": "T",
+        "major_fraction": 0.3691
+      },
+      {
+        "position": 6,
+        "entropy": 1.9459,
+        "major": "T",
+        "major_fraction": 0.3687
+      },
+      {
+        "position": 7,
+        "entropy": 1.9669,
+        "major": "T",
+        "major_fraction": 0.3264
+      },
+      {
+        "position": 8,
+        "entropy": 1.9529,
+        "major": "T",
+        "major_fraction": 0.325
+      },
+      {
+        "position": 9,
+        "entropy": 1.951,
+        "major": "T",
+        "major_fraction": 0.3494
+      },
+      {
+        "position": 10,
+        "entropy": 1.9609,
+        "major": "T",
+        "major_fraction": 0.3279
+      },
+      {
+        "position": 11,
+        "entropy": 0.242,
+        "major": "C",
+        "major_fraction": 0.9683
+      },
+      {
+        "position": 12,
+        "entropy": 0.0945,
+        "major": "T",
+        "major_fraction": 0.9897
+      },
+      {
+        "position": 13,
+        "entropy": 1.1193,
+        "major": "C",
+        "major_fraction": 0.4995
+      },
+      {
+        "position": 14,
+        "entropy": 0.1422,
+        "major": "A",
+        "major_fraction": 0.9824
+      },
+      {
+        "position": 15,
+        "entropy": 0.0784,
+        "major": "C",
+        "major_fraction": 0.992
+      },
+      {
+        "position": 16,
+        "entropy": 0.1498,
+        "major": "C",
+        "major_fraction": 0.9811
+      },
+      {
+        "position": 17,
+        "entropy": 0.181,
+        "major": "T",
+        "major_fraction": 0.9774
+      },
+      {
+        "position": 18,
+        "entropy": 0.1805,
+        "major": "G",
+        "major_fraction": 0.9779
+      },
+      {
+        "position": 19,
+        "entropy": 0.254,
+        "major": "A",
+        "major_fraction": 0.9654
+      },
+      {
+        "position": 20,
+        "entropy": 0.1529,
+        "major": "G",
+        "major_fraction": 0.9815
+      },
+      {
+        "position": 21,
+        "entropy": 0.1999,
+        "major": "G",
+        "major_fraction": 0.9739
+      },
+      {
+        "position": 22,
+        "entropy": 0.2246,
+        "major": "A",
+        "major_fraction": 0.9689
+      },
+      {
+        "position": 23,
+        "entropy": 0.1999,
+        "major": "G",
+        "major_fraction": 0.9724
+      },
+      {
+        "position": 24,
+        "entropy": 0.2246,
+        "major": "A",
+        "major_fraction": 0.9697
+      },
+      {
+        "position": 25,
+        "entropy": 0.2358,
+        "major": "C",
+        "major_fraction": 0.9694
+      },
+      {
+        "position": 26,
+        "entropy": 1.0654,
+        "major": "A",
+        "major_fraction": 0.4969
+      },
+      {
+        "position": 27,
+        "entropy": 0.2091,
+        "major": "G",
+        "major_fraction": 0.9708
+      },
+      {
+        "position": 28,
+        "entropy": 0.2473,
+        "major": "T",
+        "major_fraction": 0.9642
+      },
+      {
+        "position": 29,
+        "entropy": 0.2259,
+        "major": "G",
+        "major_fraction": 0.9703
+      },
+      {
+        "position": 30,
+        "entropy": 0.2351,
+        "major": "A",
+        "major_fraction": 0.9674
+      }
+    ],
+    "R2_3prime": [
+      {
+        "position": 1,
+        "entropy": 0.7578,
+        "major": "C",
+        "major_fraction": 0.8696
+      },
+      {
+        "position": 2,
+        "entropy": 1.0969,
+        "major": "T",
+        "major_fraction": 0.7748
+      },
+      {
+        "position": 3,
+        "entropy": 1.1055,
+        "major": "A",
+        "major_fraction": 0.7785
+      },
+      {
+        "position": 4,
+        "entropy": 1.0252,
+        "major": "A",
+        "major_fraction": 0.7895
+      },
+      {
+        "position": 5,
+        "entropy": 0.9362,
+        "major": "C",
+        "major_fraction": 0.8274
+      },
+      {
+        "position": 6,
+        "entropy": 0.9179,
+        "major": "C",
+        "major_fraction": 0.8312
+      },
+      {
+        "position": 7,
+        "entropy": 0.7987,
+        "major": "C",
+        "major_fraction": 0.8613
+      },
+      {
+        "position": 8,
+        "entropy": 0.8691,
+        "major": "C",
+        "major_fraction": 0.844
+      },
+      {
+        "position": 9,
+        "entropy": 1.0615,
+        "major": "T",
+        "major_fraction": 0.788
+      },
+      {
+        "position": 10,
+        "entropy": 1.039,
+        "major": "T",
+        "major_fraction": 0.7919
+      },
+      {
+        "position": 11,
+        "entropy": 0.9768,
+        "major": "T",
+        "major_fraction": 0.8115
+      },
+      {
+        "position": 12,
+        "entropy": 1.0803,
+        "major": "A",
+        "major_fraction": 0.785
+      },
+      {
+        "position": 13,
+        "entropy": 1.1463,
+        "major": "G",
+        "major_fraction": 0.7655
+      },
+      {
+        "position": 14,
+        "entropy": 1.0199,
+        "major": "T",
+        "major_fraction": 0.8015
+      },
+      {
+        "position": 15,
+        "entropy": 1.0104,
+        "major": "T",
+        "major_fraction": 0.8047
+      },
+      {
+        "position": 16,
+        "entropy": 1.0267,
+        "major": "A",
+        "major_fraction": 0.8021
+      },
+      {
+        "position": 17,
+        "entropy": 1.189,
+        "major": "G",
+        "major_fraction": 0.7555
+      },
+      {
+        "position": 18,
+        "entropy": 1.0824,
+        "major": "T",
+        "major_fraction": 0.7864
+      },
+      {
+        "position": 19,
+        "entropy": 0.9903,
+        "major": "A",
+        "major_fraction": 0.8124
+      },
+      {
+        "position": 20,
+        "entropy": 0.9706,
+        "major": "T",
+        "major_fraction": 0.813
+      },
+      {
+        "position": 21,
+        "entropy": 1.0011,
+        "major": "C",
+        "major_fraction": 0.8079
+      },
+      {
+        "position": 22,
+        "entropy": 0.9764,
+        "major": "A",
+        "major_fraction": 0.8157
+      },
+      {
+        "position": 23,
+        "entropy": 0.9943,
+        "major": "C",
+        "major_fraction": 0.8008
+      },
+      {
+        "position": 24,
+        "entropy": 0.9379,
+        "major": "C",
+        "major_fraction": 0.8253
+      },
+      {
+        "position": 25,
+        "entropy": 1.0954,
+        "major": "T",
+        "major_fraction": 0.7805
+      },
+      {
+        "position": 26,
+        "entropy": 0.8629,
+        "major": "T",
+        "major_fraction": 0.8398
+      },
+      {
+        "position": 27,
+        "entropy": 1.0016,
+        "major": "C",
+        "major_fraction": 0.8053
+      },
+      {
+        "position": 28,
+        "entropy": 1.0804,
+        "major": "G",
+        "major_fraction": 0.7854
+      },
+      {
+        "position": 29,
+        "entropy": 0.974,
+        "major": "T",
+        "major_fraction": 0.8163
+      },
+      {
+        "position": 30,
+        "entropy": 1.1157,
+        "major": "G",
+        "major_fraction": 0.7729
+      }
+    ]
+  },
+  "warnings": [
+    "High entropy or clipping alone does not establish UMI identity.",
+    "Absent evidence does not exclude previously removed or index-read UMIs.",
+    "Header sample index is not normally a UMI."
+  ],
+  "terminal_umi_candidates": [
+    {
+      "end": "R1_5prime",
+      "umi_length": 10,
+      "umi_entropy": 1.9826,
+      "adjacent_entropy": 0.7954
+    },
+    {
+      "end": "R2_5prime",
+      "umi_length": 10,
+      "umi_entropy": 1.9508,
+      "adjacent_entropy": 0.1683
+    }
+  ],
+  "umi_tools_pattern": null,
+  "header_candidates": [],
+  "constant_motifs": [
+    {
+      "end": "R2_5prime",
+      "start_from_end": 11,
+      "end_from_end": 12,
+      "motif_in_read_order": "CT"
+    },
+    {
+      "end": "R2_5prime",
+      "start_from_end": 14,
+      "end_from_end": 25,
+      "motif_in_read_order": "ACCTGAGGAGAC"
+    },
+    {
+      "end": "R2_5prime",
+      "start_from_end": 27,
+      "end_from_end": 30,
+      "motif_in_read_order": "GTGA"
+    }
+  ],
+  "conclusion": "REVIEW_REQUIRED"
+}

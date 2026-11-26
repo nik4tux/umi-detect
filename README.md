@@ -130,4 +130,23 @@ Tests `test11`–`test14` generate deterministic pairs of gzipped FASTQs in the 
 
 The synthetic alignment cases use mock BAM records with known coordinates, soft clips and strands. They test the full-mode inference on controlled alignments. The earlier full-mode tests exercise STAR on real FASTQs. The positive terminal tests run the generated extraction arguments and verify the output read names, sequences and quality strings.
 
+Tests `test15`–`test17` use published sequencing data. Their expected reports are in `test/test_results_expected/`.
+
+| Test | Fixture | Expected result |
+| --- | --- | --- |
+| `test15` | `test_data/fq5`, first 100,000 reads from Liu's Kivioja BAM | The header parser finds a 10-base UMI in every read, with 18,741 distinct UMIs. |
+| `test16` | `test_data/fq6`, first 100,000 UMIc case 1 pairs | Fast mode is inconclusive. Extraction with the published layout removes 12 bases from R1 and keeps all pairs. |
+| `test17` | `test_data/fq7`, all 58,141 UMIc case 2 pairs | Fast mode reports 10-base candidates at the starts of both mates. Extraction with the published layout combines the two prefixes and keeps all pairs. |
+
+The Liu fixture comes from [`kv_1000g.bam`](https://cibiv.github.io/trumicount/kv_1000g.bam). Conversion restores the original sequencing orientation and retains QNAMEs and base qualities. Both BAMs from Liu's comparison contain single-end records, so `test15` calls the header parser directly. Keep the first 100,000 records unfiltered for this test. If you run Fastp to inspect the fixture, write its filtered FASTQ to a separate path.
+
+The paired FASTQs come from the [UMIc example data at commit `1049bc5`](https://github.com/BiodataAnalysisGroup/UMIc/tree/1049bc566930368c5166a0ca88e35db0a0eafa06/data). The case 2 fixture concatenates samples 1 and 2 in that order. Tests `test16` and `test17` compare the fast-mode reports and verify the extracted names, sequences and quality strings using patterns based on the documented layouts.
+
 The test runner marks the results directory it creates. Keep test data and reference reports outside that directory. If a nonempty results directory comes from an earlier version, move it aside or select a new directory in `test/tests.env` before rerunning the suite.
+
+## References
+
+- Fu Y, Wu P-H, Beane T, Zamore PD, Weng Z. “Elimination of PCR duplicates in RNA-seq and small RNA-seq using unique molecular identifiers.” *BMC Genomics* 19, 531 (2018). Describes the Weng Lab split-UMI library design and locator sequences used in the paired FASTQ fixture. [DOI](https://doi.org/10.1186/s12864-018-4933-1)
+- Smith T, Heger A, Sudbery I. “UMI-tools: modeling sequencing errors in Unique Molecular Identifiers to improve quantification accuracy.” *Genome Research* 27, 491–499 (2017). Introduces UMI-tools and evaluates its error-aware deduplication methods on simulations, iCLIP and single-cell RNA-seq data. [DOI](https://doi.org/10.1101/gr.209601.116)
+- Liu D. “Algorithms for efficiently collapsing reads with Unique Molecular Identifiers.” *PeerJ* 7, e8275 (2019). Benchmarks the `dedup` command of UMI-tools against UMICollapse. [DOI](https://doi.org/10.7717/peerj.8275)
+- Tsagiopoulou M et al. “UMIc: A Preprocessing Method for UMI Deduplication and Reads Correction.” *Frontiers in Genetics* 12, 660366 (2021). Compares UMIc with UMI-tools and reports timings for UMI-tools extraction and deduplication. [DOI](https://doi.org/10.3389/fgene.2021.660366)

@@ -73,7 +73,9 @@ def header_tokens(header):
         if re.fullmatch(r'[ACGTN]+(?:[+-][ACGTN]+)*', value, re.I):
             barcodes[field] = value.upper()
 
-    if len(colon_fields) >= 8:
+    # Older Illumina IDs can place an appended UMI after the legacy y#sample field.
+    legacy_illumina_umi = len(colon_fields) == 6 and re.fullmatch(r'\d+#\d+', colon_fields[-2])
+    if len(colon_fields) >= 8 or legacy_illumina_umi:
         add('colon_extra', colon_fields[-1])
     if '_' in read_id:
         add('underscore_suffix', read_id.rsplit('_', 1)[-1])
