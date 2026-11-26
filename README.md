@@ -2,6 +2,8 @@
 
 `umi-detect` screens paired FASTQ reads for evidence of unique molecular identifiers (UMIs) and looks for an extraction pattern for `umi_tools extract`. It supports terminal UMIs on one mate and split UMIs with one terminal component on each mate. Fast mode proposes terminal UMI candidates from sequence profiles and can recognize the published Weng Lab split layout. Full mode also uses alignment and coordinate groups to evaluate other layouts.
 
+### ATTENTION! This tool was created using AI (Codex GPT-6.2 sol)
+
 ## Running umi-detect
 
 Both modes require Linux, Python 3.9 or later, Bash, and synchronized R1 and R2 FASTQ files. Pass the configuration with `--env`. The program sources it with Bash, so use a trusted file.
