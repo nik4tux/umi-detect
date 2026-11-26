@@ -1,0 +1,3 @@
+end_or_field	length	type	groups	groups_multiple_labels	groups_repeated_label	reads	sum_distinct_labels
+R2_5prime	6	candidate	256	256	256	1024	512
+R2_5prime	6	adjacent_control	256	0	256	1024	256

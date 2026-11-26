@@ -512,6 +512,17 @@ def constant_motifs(profiles):
     return motifs
 
 
+def round_json_floats(value):
+    """Return a JSON-ready copy with floating-point numbers rounded to six significant digits."""
+    if isinstance(value, float):
+        return float(format(value, '.6g'))
+    if isinstance(value, dict):
+        return {key: round_json_floats(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [round_json_floats(item) for item in value]
+    return value
+
+
 def write_reports(out, report):
     """Finalize report and write its JSON and text versions under out.
 
@@ -525,7 +536,8 @@ def write_reports(out, report):
     report['constant_motifs'] = constant_motifs(report['end_profiles'])
     candidate_fields = ('header_candidates', 'clipping_candidates', 'constant_motifs', 'terminal_umi_candidates')
     report['conclusion'] = 'REVIEW_REQUIRED' if any(report.get(field) for field in candidate_fields) else 'INCONCLUSIVE'
-    (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    # Preserve calculation precision in memory and normalize only the stored JSON.
+    (out / 'report.json').write_text(json.dumps(round_json_floats(report), indent=2) + '\n')
 
     # Present the run summary, candidate evidence and extraction arguments in reading order.
     lines = [

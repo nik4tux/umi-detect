@@ -1,0 +1,18 @@
+Pairs: 40
+Mode: fast
+Conclusion: REVIEW_REQUIRED
+Header fields:
+  R1 sample_index_field: 40 distinct / 40
+  R2 sample_index_field: 40 distinct / 40
+Variable header candidates:
+Constant motifs (not necessarily technical):
+{'end': 'R1_5prime', 'start_from_end': 1, 'end_from_end': 30, 'motif_in_read_order': 'GACTGACTGACTGACTGACTGACTGACTGA'}
+{'end': 'R1_3prime', 'start_from_end': 1, 'end_from_end': 30, 'motif_in_read_order': 'CTGACTGACTGACTGACTGACTGACTGACT'}
+{'end': 'R2_5prime', 'start_from_end': 1, 'end_from_end': 30, 'motif_in_read_order': 'GACTGACTGACTGACTGACTGACTGACTGA'}
+{'end': 'R2_3prime', 'start_from_end': 1, 'end_from_end': 30, 'motif_in_read_order': 'CTGACTGACTGACTGACTGACTGACTGACT'}
+Clipping hypotheses (not confirmed UMI):
+Terminal UMI hypotheses:
+Warnings:
+High entropy or clipping alone does not establish UMI identity.
+Absent evidence does not exclude previously removed or index-read UMIs.
+Header sample index is not normally a UMI.
