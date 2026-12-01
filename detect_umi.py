@@ -324,8 +324,8 @@ def parse_arguments():
     )
     parser.add_argument(
         '--clean', choices=['yes', 'no'], default='yes',
-        help='yes (default) keeps only report.json and report.txt after a successful run. '
-             'no also keeps the sampled FASTQs, diagnostic tables and tool outputs.',
+        help='yes (default) keeps report.json, report.txt and generated FastQC HTML and ZIP reports '
+             'after a successful run. no also keeps sampled FASTQs, diagnostic tables and tool logs.',
     )
     parser.add_argument(
         '--mode', choices=['fast', 'full'], default='fast',
@@ -578,11 +578,12 @@ def write_reports(out, report):
     (out / 'report.txt').write_text('\n'.join(lines) + '\n')
 
 
-def clean_intermediate_files(out):
-    """Remove intermediate files and directories from the new run directory out. Return None."""
-    # Keep the two final reports and unlink symlinks without following them.
+def clean_intermediate_files(out, fastqc_reports=()):
+    """Remove intermediate files under out, keeping final reports and the given FastQC filenames."""
+    # Keep the report files and unlink other symlinks without following them.
+    keep = {'report.json', 'report.txt', *fastqc_reports}
     for entry in out.iterdir():
-        if entry.name in ('report.json', 'report.txt'):
+        if entry.name in keep:
             continue
         if entry.is_dir() and not entry.is_symlink():
             shutil.rmtree(entry)
@@ -827,6 +828,8 @@ def main():
     fastq_paths = (out / 'sample_R1.fastq', out / 'sample_R2.fastq')
     report, read_lengths, sampled = sample_fastqs(args, pair_limit, max_end, out, fastq_paths)
 
+    # Track the FastQC reports to retain after a successful analysis.
+    fastqc_reports = []
     if int(settings.get('RunFastQC', '0')):
         # FastQC uses the same sampled reads as the built-in diagnostics.
         fastqc_command = [
@@ -834,6 +837,10 @@ def main():
             '--threads', settings['NThreads'], '--outdir', str(out), *map(str, fastq_paths),
         ]
         run_logged(fastqc_command, out / 'fastqc.log', settings)
+        fastqc_reports = [
+            f'{path.stem}_fastqc.{extension}'
+            for path in fastq_paths for extension in ('html', 'zip')
+        ]
     if args.mode == 'full':
         # Import pysam only for alignment analysis. STAR's local alignment retains soft clipping.
         import pysam
@@ -853,7 +860,7 @@ def main():
         )
     write_reports(out, report)
     if args.clean == 'yes':
-        clean_intermediate_files(out)
+        clean_intermediate_files(out, fastqc_reports)
     print(out / 'report.txt')
 
 

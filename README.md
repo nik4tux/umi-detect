@@ -30,7 +30,7 @@ cp umi-detect-full-template.env umi-detect-full.env
 
 Edit `umi-detect-full.env` using these settings:
 
-- **Machine and tool paths.** Set `exe_base` to your local tool root. `STAR_PATH` must be the directory containing the executable `STAR`. If you enable `RunFastQC=1`, set `FASTQC_PATH` to the directory containing the executable `fastqc`. Set `NThreads` to the number of threads the external tools may use.
+- **Machine and tool paths.** Set `exe_base` to your local tool root. `STAR_PATH` must be the directory containing the executable `STAR`. If you enable `RunFastQC=1`, set `FASTQC_PATH` to the directory containing the executable `fastqc`. (FastQC results are intended for manual quality inspection. umi-detect does not read these reports, nor does it use them to identify UMIs or construct a UMI-tools pattern.) Set `NThreads` to the number of threads the external tools may use.
 - **Reference genome and annotation.** `ref_base` is a configuration helper that points to the parent directory containing your references. `ref_base_final` identifies the directory of the selected reference. The template sets it to `$ref_base/hg38_ensembl` and derives the FASTA, GTF and index paths from it. Override `ref_base_final` if the selected reference is stored elsewhere, and adjust the filenames if needed. During analysis, STAR reads the prebuilt index in `ref_STAR_index`. To build it from `ref_genome_fa` and `ref_genome_gtf`, run `bash utils/index_ref_STAR.sh umi-detect-full.env`. To check an existing index and the configured executables, run `bash utils/check_env.sh umi-detect-full.env`.
 - **FASTQ data.** Set `ReadLength` to the read length used to choose or build the STAR index. The template uses `150` and includes the value in the default index directory name. For variable-length reads, use the maximum read length for index generation. Tune `SamplePairs` and `MaxEnd` as in fast mode. `MinMAPQ` and `MinGroupSize` control which alignments and coordinate groups contribute to the diagnostics.
 
@@ -43,7 +43,7 @@ Output directory must not exist. The program samples the first N synchronized pa
 
 ## Outputs
 
-After a successful run, `--clean yes` (the default) keeps only `report.json` and `report.txt`. Use `--clean no` to retain the sampled FASTQs, diagnostic tables, STAR output and FastQC output. Interrupted or failed analyses leave intermediate files available for troubleshooting.
+After a successful run, `--clean yes` (the default) keeps `report.json`, `report.txt`, and any FastQC HTML and ZIP reports for both mates. Use `--clean no` to also retain `fastqc.log`, the sampled FASTQs, diagnostic tables and STAR output. Interrupted or failed analyses leave intermediate files available for troubleshooting.
 
 - report.txt / report.json: candidate variable header fields, constant motifs, terminal UMI and clipping hypotheses, and warnings. Floating-point values in `report.json` are saved to six significant digits. REVIEW_REQUIRED means at least one heuristic signal; INCONCLUSIVE means no such signal, not absence of UMI. When the program finds a supported extraction layout, `report.txt` includes a shell-ready argument line and `report.json` provides the layout and argument array in `umi_tools_pattern`. For split UMIs, `components` lists the R1 and R2 positions and lengths in concatenation order.
 - headers.tsv: counts, lengths, entropy and frequent sequences by header field. The standard sample-index field is not treated as a UMI candidate. A variable header token is only a hypothesis.
