@@ -1,0 +1,33 @@
+Pairs: 100000
+Mode: full
+Conclusion: REVIEW_REQUIRED
+UMI layout: inline
+UMI scheme: undetermined
+FASTQ action: extract
+Header fields:
+Variable header candidates:
+Constant motifs (not necessarily technical):
+Clipping hypotheses (not confirmed UMI):
+{'end': 'R2_5prime', 'length': 14, 'fraction': 0.55021, 'n': 58103}
+Terminal UMI hypotheses:
+{'end': 'R2_5prime', 'umi_length': 8, 'umi_entropy': 1.9735, 'adjacent_entropy': 1.7921, 'technical_length': 14, 'groups': 4129, 'umi_variable_groups': 1307, 'control_variable_groups': 322}
+FastQC technical-sequence diagnostics:
+  R1: {'Overrepresented sequences': 'warn', 'Adapter Content': 'warn'}
+    Illumina Universal Adapter (AGATCGGAAGAG): up to 9.929%
+    Illumina Small RNA 3' Adapter (TGGAATTCTCGG): up to 0.001%
+    PolyA (AAAAAAAAAAAA): up to 0.3%
+    PolyG (GGGGGGGGGGGG): up to 4.919%
+    QIAseq miRNA common-sequence prefix (AACTGTAGGCAC): up to 0.001%
+  R2: {'Overrepresented sequences': 'pass', 'Adapter Content': 'warn'}
+    Illumina Universal Adapter (AGATCGGAAGAG): up to 8.227%
+    Nextera Transposase Sequence (CTGTCTCTTATA): up to 0.002%
+    PolyA (AAAAAAAAAAAA): up to 0.258%
+    PolyG (GGGGGGGGGGGG): up to 2.746%
+Inferred layout: R2_5prime, 8 terminal UMI bases, 6 adjacent bases to discard.
+Suggested umi_tools extract arguments (review inferred layout before use):
+--extract-method=regex --bc-pattern2='^(?P<umi_1>.{8})(?P<discard_1>.{6}).*'
+Warnings:
+High entropy or clipping alone does not establish UMI identity.
+Absent evidence does not exclude previously removed or index-read UMIs.
+Header sample index is not normally a UMI.
+Coordinate grouping uses aligned boundaries and splice blocks; partial UMI alignment may split groups. Clipping threshold 5% is heuristic. Adjacent controls use up to twice MaxEnd bases.

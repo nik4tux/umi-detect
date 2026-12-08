@@ -1,0 +1,16 @@
+Pairs: 100000
+Mode: fast
+Conclusion: REVIEW_REQUIRED
+UMI layout: unresolved
+UMI scheme: undetermined
+FASTQ action: copy
+Header fields:
+Variable header candidates:
+Constant motifs (not necessarily technical):
+Clipping hypotheses (not confirmed UMI):
+Terminal UMI hypotheses:
+{'end': 'R2_5prime', 'umi_length': 8, 'umi_entropy': 1.9735, 'adjacent_entropy': 1.7921}
+Warnings:
+High entropy or clipping alone does not establish UMI identity.
+Absent evidence does not exclude previously removed or index-read UMIs.
+Header sample index is not normally a UMI.

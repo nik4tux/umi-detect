@@ -1,1 +1,9 @@
+# Python 3.9+. Used for BAM analysis in full mode and in auto when it falls back to full.
 pysam>=0.22
+
+# System tools (install separately from pip).
+# - Bash to load the .env configuration. Fast mode needs only the Python standard library.
+# - STAR and a reference index for full analysis. Building an index requires a FASTA and GTF.
+# - FastQC and Java for full analysis or when RunFastQC=yes.
+# - An extractor such as umi-tools-rs or Python UMI-tools to apply the reported pattern.
+# - GNU coreutils for the shell helpers. SeqKit is used by utils/trunc_fastq_gz.sh.

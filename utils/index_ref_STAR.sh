@@ -1,45 +1,45 @@
 #!/bin/bash
 
+mode=build
+if [[ ${1:-} == --check ]]; then
+  mode=check
+  shift
+fi
 if [ "$#" -ne 1 ]; then
-  printf 'Usage: %s INPUT_ENV\n' "$0" >&2
+  printf 'Usage: %s [--check] INPUT_ENV\n' "$0" >&2
   exit 1
 fi
 
 input_env=$(realpath -e -- "$1") || exit 1
-if [[ ! -f "$input_env" || ! -r "$input_env" ]]; then
-  printf 'ERROR: cannot read configuration file: %s\n' "$input_env" >&2
-  exit 1
-fi
-# Stop on a failed command in the configuration, including a nested source.
-set -e
-source "$input_env"
-set +e
+repo_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
+exec python3 - "$repo_dir" "$input_env" "$mode" <<'PY'
+from pathlib import Path
+import shutil
+import subprocess
+import sys
 
-if [[ ! "$ReadLength" =~ ^0*[1-9][0-9]*$ || ! "$NThreads" =~ ^0*[1-9][0-9]*$ ]]; then
-  echo 'ERROR: ReadLength and NThreads must be positive integers' >&2
-  exit 1
-fi
-if [[ -z "$STAR_PATH" || ! -f "$STAR_PATH/STAR" || ! -x "$STAR_PATH/STAR" ]]; then
-  printf 'ERROR: STAR is not executable: %s/STAR\n' "$STAR_PATH" >&2
-  exit 1
-fi
-for reference in "$ref_genome_fa" "$ref_genome_gtf"; do
-  if [[ ! -f "$reference" || ! -r "$reference" ]]; then
-    printf 'ERROR: cannot read reference file: %s\n' "$reference" >&2
-    exit 1
-  fi
-done
-if [ -z "$ref_STAR_index" ]; then
-  echo 'ERROR: ref_STAR_index is not set' >&2
-  exit 1
-fi
-mkdir -p -- "$ref_STAR_index" || exit 1
+repo_dir, input_env, mode = sys.argv[1:]
+sys.path.insert(0, repo_dir)
+from detect_umi import config, executable
+from star_index import ensure_star_index, index_is_ready, index_read_length, reference_files, star_index_path
 
-# Interpret the configured lengths as decimal, including values with leading zeros.
-overhang=$((10#$ReadLength - 1))
-"$STAR_PATH/STAR" --runMode genomeGenerate \
-  --runThreadN "$((10#$NThreads))" \
-  --genomeDir "$ref_STAR_index" \
-  --genomeFastaFiles "$ref_genome_fa" \
-  --sjdbGTFfile "$ref_genome_gtf" \
-  --sjdbOverhang "$overhang"
+try:
+    settings = config(Path(input_env))
+    if int(settings['NThreads']) < 1:
+        raise ValueError('NThreads must be a positive integer.')
+    star = executable(settings, 'STAR_PATH', 'STAR')
+    if mode == 'build':
+        print(ensure_star_index(settings, star))
+    else:
+        if not index_is_ready(star_index_path(settings), index_read_length(settings)):
+            reference_files(settings)
+        if settings.get('RunFastQC', 'no') not in ('yes', 'no'):
+            raise ValueError('RunFastQC must be yes or no.')
+        if settings.get('FASTQC_PATH'):
+            executable(settings, 'FASTQC_PATH', 'fastqc')
+        elif not shutil.which('fastqc', path=settings.get('PATH')):
+            raise ValueError('FastQC executable not found. Set FASTQC_PATH or add fastqc to PATH.')
+        print('All checks are OK')
+except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+    sys.exit(f'ERROR: {error}')
+PY

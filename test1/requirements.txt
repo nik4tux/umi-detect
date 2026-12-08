@@ -1,0 +1,11 @@
+# Python 3.9+. The application requirements supply pysam for BAM analysis and fixtures.
+-r ../requirements.txt
+
+# System tools (install separately from pip).
+# - Bash, GNU coreutils (including realpath, mktemp and tee), and GNU diffutils.
+# - STAR and the reference files or indices for the configured read length (150 by default).
+#   These paths are configured in test1/common.env
+#   and the per-test .env files. Reports were reproduced with STAR 2.7.11b.
+# - FastQC and its Java runtime for full mode. Reference reports use FastQC 0.13.0.
+# - umi-tools-rs for extraction tests, configured with UMI_TOOLS in test1/common.env.
+#   For the Python extractor, install umi-tools separately and set UMI_TOOLS=umi_tools there.

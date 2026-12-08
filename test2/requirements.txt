@@ -1,0 +1,9 @@
+# Python 3.9+. The application requirements supply pysam for simulation and BAM analysis.
+-r ../requirements.txt
+
+# System tools (install separately from pip).
+# - Bash for detector configuration and GNU coreutils for the shell helpers.
+# - STAR, FastQC and Java when auto falls back to full. Configure tool paths
+#   and reference files or the STAR index in umi-detect-full-template.env.
+# - samtools for test2/utils/dedup_bam.sh when preparing the source BAM.
+#   The simulator sorts the BAM through pysam.

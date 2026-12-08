@@ -1,0 +1,27 @@
+Pairs: 100000
+Mode: full
+Conclusion: INCONCLUSIVE
+UMI layout: not_detected
+UMI scheme: undetermined
+FASTQ action: copy
+Header fields:
+  R1 sample_index_field: 82 distinct / 100000
+  R2 sample_index_field: 82 distinct / 100000
+Variable header candidates:
+Constant motifs (not necessarily technical):
+Clipping hypotheses (not confirmed UMI):
+Terminal UMI hypotheses:
+FastQC technical-sequence diagnostics:
+  R1: {'Overrepresented sequences': 'warn', 'Adapter Content': 'pass'}
+    Illumina Universal Adapter (AGATCGGAAGAG): up to 1.429%
+    PolyA (AAAAAAAAAAAA): up to 0.9995%
+    PolyG (GGGGGGGGGGGG): up to 0.4005%
+  R2: {'Overrepresented sequences': 'warn', 'Adapter Content': 'pass'}
+    Illumina Universal Adapter (AGATCGGAAGAG): up to 1.3985%
+    PolyA (AAAAAAAAAAAA): up to 0.785%
+    PolyG (GGGGGGGGGGGG): up to 0.477%
+Warnings:
+High entropy or clipping alone does not establish UMI identity.
+Absent evidence does not exclude previously removed or index-read UMIs.
+Header sample index is not normally a UMI.
+Coordinate grouping uses aligned boundaries and splice blocks; partial UMI alignment may split groups. Clipping threshold 5% is heuristic. Adjacent controls use up to twice MaxEnd bases.

@@ -1,8 +1,19 @@
 #!/usr/bin/env python3
-"""Screen paired FASTQ reads for UMIs and suggest UMI-tools extraction patterns."""
+"""Screen FASTQ reads for UMIs and suggest UMI-tools extraction patterns.
+
+Single-end (one FASTQ). Use --fastq FILE and optionally --reads N to
+analyze the first N records.
+
+Paired-end (two FASTQs). Use --r1 FILE --r2 FILE and optionally --pairs N
+to analyze the first N synchronized pairs, up to N records from each file.
+R1 and R2 must contain matching read names in the same order.
+
+Both input layouts support --mode fast, full and auto.
+"""
 
 import argparse
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 import csv
 import gzip
 import itertools
@@ -15,11 +26,44 @@ import shlex
 import shutil
 import subprocess
 import sys
+from zipfile import BadZipFile, ZipFile
+
+from sequence_catalog import (
+    FASTQC_ADAPTERS, QIASEQ_MIRNA, QIASEQ_MIRNA_INSERT_LENGTHS, QUANTSEQ_FWD,
+    R1_PROTOCOL_LANDMARKS, WENG_RNA_SEQ,
+)
+from star_index import ensure_star_index
+from umi_library import load_umi_library
 
 
 BASES = 'ACGTN'
 ENDS = ('R1_5prime', 'R1_3prime', 'R2_5prime', 'R2_3prime')
 MIN_UMI_POSITION_ENTROPY = 1.90
+AUTO_HEADER_MIN_FRACTION = 0.90
+MIN_LIBRARY_MATCH_FRACTION = 0.95
+MIN_LIBRARY_LABELS = 10
+MIN_PROTOCOL_READS = 1000
+MIN_PROTOCOL_MATCH_FRACTION = 0.90
+MIN_PROTOCOL_LABELS = 10
+HEADER_SCHEMES = {
+    'underscore_suffix': '01-qname-suffix',
+    'colon_extra': '02-qname-colon',
+    'legacy_colon': '03-qname-legacy',
+    'RX': '04-header-rx',
+    'UR': '05-header-ur',
+    'UB': '06-header-ub',
+}
+# Keys give the terminal ends in R1/R2 order. Lengths are checked separately.
+TERMINAL_SCHEMES = {
+    ('R1_5prime',): '07-r1-5p',
+    ('R1_3prime',): '08-r1-3p',
+    ('R2_5prime',): '09-r2-5p',
+    ('R2_3prime',): '10-r2-3p',
+    ('R1_5prime', 'R2_5prime'): '11-split-5p-5p',
+    ('R1_5prime', 'R2_3prime'): '12-split-5p-3p',
+    ('R1_3prime', 'R2_5prime'): '13-split-3p-5p',
+    ('R1_3prime', 'R2_3prime'): '14-split-3p-3p',
+}
 
 
 def config(path):
@@ -60,7 +104,7 @@ def name(header):
     return re.sub(r'/[12]$', '', header.split()[0].lstrip('@'))
 
 
-def header_tokens(header):
+def header_tokens(header, *, distinguish_legacy=False):
     """Return recognized DNA barcode fields from a FASTQ header as a name-to-sequence mapping."""
     # Split the primary ID from its annotations. Accumulate recognized barcodes by field name.
     parts = header[1:].split()
@@ -76,7 +120,8 @@ def header_tokens(header):
     # Older Illumina IDs can place an appended UMI after the legacy y#sample field.
     legacy_illumina_umi = len(colon_fields) == 6 and re.fullmatch(r'\d+#\d+', colon_fields[-2])
     if len(colon_fields) >= 8 or legacy_illumina_umi:
-        add('colon_extra', colon_fields[-1])
+        field = 'legacy_colon' if legacy_illumina_umi and distinguish_legacy else 'colon_extra'
+        add(field, colon_fields[-1])
     if '_' in read_id:
         add('underscore_suffix', read_id.rsplit('_', 1)[-1])
     if len(parts) > 1 and re.match(r'^[12]:[YN]:[0-9]+:', parts[1]):
@@ -128,9 +173,9 @@ def run_logged(command, log_path, environment):
         subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT, env=environment)
 
 
-def terminal_umi_candidates(profiles, read_lengths, pair_count):
+def terminal_umi_candidates(profiles, read_lengths, sample_count):
     """Return terminal UMI candidates from position profiles, mate length counts and sample size."""
-    if pair_count < 1000:
+    if sample_count < 1000:
         return []
 
     # Keep only runs of high-entropy bases followed by a drop in entropy.
@@ -180,33 +225,231 @@ def umi_tools_pattern(components, umi_base='.', spacer_pattern=None):
     return dict(umi_tools_args=args, umi_tools_shell_args=' '.join(shell_args))
 
 
-def weng_split_pattern(candidates, fastq_paths, pair_count, max_end):
-    """Return the Weng split layout if sampled mate FASTQs and terminal candidates support it.
+def weng_split_pattern(fastq_paths, pair_count, max_end):
+    """Return the Weng split layout when both mate FASTQs support the known locators.
 
     pair_count is the denominator for pairs matching both locator-based regexes, and max_end
     bounds the inspected technical prefix. Return None when this published layout is unsupported.
     """
     # The published design uses a five-base UMI, a three-base locator and a padding base per mate.
-    expected_ends = ('R1_5prime', 'R2_5prime')
-    five_base_ends = {candidate['end'] for candidate in candidates if candidate['umi_length'] == 5}
-    if max_end < 9 or not five_base_ends.issuperset(expected_ends):
+    structure = WENG_RNA_SEQ
+    discard_length = len(structure.motifs[0]) + structure.extra_bases
+    if max_end < structure.umi_length + discard_length or pair_count < 1000:
         return None
 
-    components = [dict(end=end, umi_length=5, discard_length=4) for end in expected_ends]
-    arguments = umi_tools_pattern(components, umi_base='[ACGT]', spacer_pattern='(?:ATC|GGG|TCA)[ACGT]')
+    components = [dict(end=end, umi_length=structure.umi_length, discard_length=discard_length)
+                  for end in ('R1_5prime', 'R2_5prime')]
+    locator = '|'.join(structure.motifs)
+    spacer = f'(?:{locator})' + '[ACGT]' * structure.extra_bases
+    arguments = umi_tools_pattern(components, umi_base='[ACGT]', spacer_pattern=spacer)
     # Evaluate the exact output regexes on paired records to estimate extraction yield.
     r1_pattern, r2_pattern = (re.compile(arg.split('=', 1)[1]) for arg in arguments['umi_tools_args'][1:])
-    matching_pairs = sum(
-        bool(r1_pattern.fullmatch(r1[1]) and r2_pattern.fullmatch(r2[1]))
-        for r1, r2 in zip(records(fastq_paths[0]), records(fastq_paths[1]))
-    )
-    if matching_pairs / pair_count < 0.90:
+    labels = (set(), set())
+    matching_pairs = 0
+    for r1, r2 in zip(records(fastq_paths[0]), records(fastq_paths[1])):
+        match_r1, match_r2 = r1_pattern.fullmatch(r1[1]), r2_pattern.fullmatch(r2[1])
+        if match_r1 and match_r2:
+            matching_pairs += 1
+            labels[0].add(match_r1['umi_1'])
+            labels[1].add(match_r2['umi_2'])
+    if matching_pairs / pair_count < 0.90 or any(len(mate_labels) < 2 for mate_labels in labels):
         return None
     return dict(
-        layout='split', umi_length=10, components=components,
+        layout='split', umi_length=2 * structure.umi_length, components=components,
         evidence=dict(method='weng_locator_signature', matching_pairs=matching_pairs, sampled_pairs=pair_count),
         **arguments,
     )
+
+
+def quantseq_fwd_pattern():
+    """Return the QuantSeq FWD single-end pattern and metadata, without sample evidence."""
+    motif = QUANTSEQ_FWD.motifs[0]
+    component = dict(end='R1_5prime', umi_length=QUANTSEQ_FWD.umi_length, discard_length=len(motif))
+    return dict(
+        protocol='quantseq-fwd', motif=motif, motif_offset=QUANTSEQ_FWD.offset, **component,
+        **umi_tools_pattern([component], umi_base='[ACGT]', spacer_pattern=motif),
+    )
+
+
+def qiaseq_mirna_pattern():
+    """Return the QIAseq miRNA single-end pattern and metadata, without sample evidence."""
+    # Discard the anchor and the trailing sequence while preserving the ungrouped insert.
+    motif = QIASEQ_MIRNA.motifs[0]
+    minimum, maximum = QIASEQ_MIRNA_INSERT_LENGTHS
+    umi_length = QIASEQ_MIRNA.umi_length
+    regex = (f'^.{{{minimum},{maximum}}}?(?P<discard_1>{motif})'
+             f'(?P<umi_1>[ACGT]{{{umi_length}}})(?P<discard_2>.*)$')
+    return dict(
+        protocol='qiaseq-mirna', end='R1_3prime', umi_length=umi_length, discard_length=len(motif),
+        umi_position='after_anchor', motif=motif, insert_lengths=[minimum, maximum], discard_trailing=True,
+        umi_tools_args=['--extract-method=regex', f'--bc-pattern={regex}'],
+        umi_tools_shell_args=f'--extract-method=regex --bc-pattern={shlex.quote(regex)}',
+    )
+
+
+def protocol_umi_pattern(fastq_path, sample_count):
+    """Use sample_count reads from fastq_path to estimate support for the single-end protocols.
+
+    Return the first passing extraction pattern in QuantSeq FWD and QIAseq miRNA order, or None.
+    """
+    if sample_count < MIN_PROTOCOL_READS:
+        return None
+
+    for build_pattern in (quantseq_fwd_pattern, qiaseq_mirna_pattern):
+        pattern = build_pattern()
+        # Measure yield with the exact expression that UMI-tools will use.
+        regex = re.compile(pattern['umi_tools_args'][1].split('=', 1)[1])
+        matching_reads = 0
+        labels = set()
+        for _, sequence, _, _ in records(fastq_path):
+            match = regex.fullmatch(sequence)
+            if match:
+                matching_reads += 1
+                labels.add(match['umi_1'])
+        fraction = matching_reads / sample_count
+        if fraction >= MIN_PROTOCOL_MATCH_FRACTION and len(labels) >= MIN_PROTOCOL_LABELS:
+            pattern['evidence'] = dict(
+                method='protocol_signature', matching_reads=matching_reads, sampled_reads=sample_count,
+                matching_fraction=fraction, unique_umis=len(labels),
+            )
+            return pattern
+    return None
+
+
+def fastqc_findings(archive_path):
+    """Read the Adapter Content and Overrepresented Sequences modules from a FastQC ZIP."""
+    try:
+        with ZipFile(archive_path) as archive:
+            data = archive.read(f'{archive_path.stem}/fastqc_data.txt').decode('utf-8')
+    except (BadZipFile, KeyError) as error:
+        raise ValueError(f'Cannot read FastQC data from {archive_path}') from error
+    findings = dict(module_status={}, adapter_content=[], known_overrepresented_sequences=[])
+    adapter_peaks = {}
+    adapter_names = []
+    module = ''
+    for line in data.splitlines():
+        if line == '>>END_MODULE':
+            module = ''
+        elif line.startswith('>>'):
+            module, _, status = line[2:].partition('\t')
+            if module in ('Adapter Content', 'Overrepresented sequences'):
+                findings['module_status'][module] = status
+        elif module == 'Adapter Content':
+            columns = line.split('\t')
+            if line.startswith('#Position'):
+                adapter_names = columns[1:]
+            elif line and not line.startswith('#'):
+                for name, value in zip(adapter_names, columns[1:]):
+                    adapter_peaks[name] = max(adapter_peaks.get(name, 0), float(value))
+        elif module == 'Overrepresented sequences' and line and not line.startswith('#'):
+            sequence, count, percent, source = line.split('\t', 3)
+            if source != 'No Hit':
+                findings['known_overrepresented_sequences'].append(
+                    dict(sequence=sequence, count=int(count), percent=float(percent), possible_source=source))
+    motifs = dict(FASTQC_ADAPTERS)
+    findings['adapter_content'] = [
+        dict(name=name, sequence=motifs[name], max_percent=percent)
+        for name, percent in adapter_peaks.items() if percent > 0
+    ]
+    findings['known_overrepresented_sequences'].sort(key=lambda entry: (-entry['count'], entry['sequence']))
+    return findings
+
+
+def count_protocol_motifs(path):
+    """Count exact SMART-seq3 and QIAseq landmarks with room for their UMI in sampled R1."""
+    counts = Counter()
+    for _, sequence, _, _ in records(path):
+        for name, structure in R1_PROTOCOL_LANDMARKS:
+            motif = structure.motifs[0]
+            offset = sequence.find(motif) if structure.offset is None else structure.offset
+            start = offset + len(motif)
+            stop = start + structure.umi_length
+            if (offset >= 0 and sequence.startswith(motif, offset)
+                    and stop + structure.extra_bases <= len(sequence)
+                    and not set(sequence[start:stop]) - set('ACGT')):
+                counts[name] += 1
+    return dict(counts)
+
+
+def run_fastqc(settings, out, fastq_paths, report):
+    """Screen sampled FASTQs and return the FastQC filenames to retain after cleanup."""
+    adapter_file = out / 'fastqc_adapters.tsv'
+    adapter_file.write_text(''.join(f'{name}\t{sequence}\n' for name, sequence in FASTQC_ADAPTERS))
+    directory = settings.get('FASTQC_PATH')
+    fastqc = executable(settings, 'FASTQC_PATH', 'fastqc') if directory else shutil.which(
+        'fastqc', path=settings.get('PATH'))
+    if not fastqc:
+        raise ValueError('FastQC executable not found. Set FASTQC_PATH or add fastqc to PATH.')
+    command = [fastqc, '--threads', settings['NThreads'], '--outdir', str(out),
+               '--adapters', str(adapter_file), *map(str, fastq_paths)]
+    log = out / 'fastqc.log'
+    try:
+        run_logged(command, log, settings)
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f'FastQC failed with exit code {error.returncode}. See {log}.') from error
+    reports = []
+    report['fastqc'] = {}
+    for path in fastq_paths:
+        prefix = f'{path.stem}_fastqc'
+        html, archive = f'{prefix}.html', f'{prefix}.zip'
+        if not (out / html).is_file() or not (out / archive).is_file():
+            raise ValueError(f'FastQC did not produce both reports for {path.name}. See {out / "fastqc.log"}.')
+        mate = path.stem.removeprefix('sample_')
+        report['fastqc'][mate] = fastqc_findings(out / archive)
+        reports.extend((html, archive))
+    report['fastqc']['R1']['protocol_motif_counts'] = count_protocol_motifs(fastq_paths[0])
+    return reports
+
+
+def library_umi_pattern(kmers, read_lengths, fastq_paths, sample_count, library):
+    """Return an unambiguous terminal layout with high exact UMI-library coverage."""
+    if sample_count < 1000:
+        return None
+    components = []
+    matches_by_end = {}
+    for end, counts_by_length in kmers.items():
+        shortest_read = min(read_lengths[int(end[1]) - 1])
+        # The published 8-base code can be nested in a longer simulated code at the same end.
+        for length, pool in sorted(library.items(), reverse=True):
+            if length not in counts_by_length or length >= shortest_read:
+                continue
+            counts = counts_by_length[length]
+            observed = {label: counts[label] for label in pool if counts[label]}
+            if (len(observed) >= MIN_LIBRARY_LABELS
+                    and sum(observed.values()) / sample_count >= MIN_LIBRARY_MATCH_FRACTION):
+                components.append(dict(end=end, umi_length=length, discard_length=0))
+                matches_by_end[end] = observed
+                break
+    if not components or len({part['end'][:2] for part in components}) != len(components):
+        return None
+
+    if len(components) == 2:
+        # Both mate labels must match on the same pairs and contribute separate information.
+        mate_sides = [part['end'].split('_')[1] for part in components]
+        mate_lengths = [part['umi_length'] for part in components]
+        left, right = (matches_by_end[part['end']] for part in components)
+        label_pairs = Counter()
+        for r1, r2 in zip(records(fastq_paths[0]), records(fastq_paths[1])):
+            first = endseq(r1[1], mate_sides[0], mate_lengths[0])
+            second = endseq(r2[1], mate_sides[1], mate_lengths[1])
+            if first in left and second in right:
+                label_pairs[first, second] += 1
+        matched = sum(label_pairs.values())
+        distinct_left = len({first for first, _ in label_pairs})
+        distinct_right = len({second for _, second in label_pairs})
+        if (matched / sample_count < MIN_LIBRARY_MATCH_FRACTION
+                or min(distinct_left, distinct_right) < MIN_LIBRARY_LABELS
+                or len(label_pairs) <= max(distinct_left, distinct_right)):
+            return None
+    else:
+        matched = sum(matches_by_end[components[0]['end']].values())
+
+    evidence = dict(method='umi_library_exact_match', matching_records=matched, sampled_records=sample_count)
+    arguments = umi_tools_pattern(components)
+    if len(components) == 1:
+        return dict(**components[0], evidence=evidence, **arguments)
+    return dict(layout='split', umi_length=sum(part['umi_length'] for part in components),
+                components=components, evidence=evidence, **arguments)
 
 
 def terminal_windows(read, component):
@@ -261,8 +504,8 @@ def split_group_evidence(groups, sampled, components, min_group_size):
 def terminal_group_evidence(groups, sampled, end, umi_length, technical_length, min_group_size):
     """Compare UMI and insert windows in coordinate groups and return comparable-group counts.
 
-    groups contains lists of paired read IDs. sampled supplies the cached mate ends for each ID.
-    end selects the mate and side. The two lengths delimit the windows. min_group_size is the
+    groups contains lists of sample IDs. sampled supplies the cached read ends for each ID.
+    end selects the read and side. The two lengths delimit the windows. min_group_size is the
     minimum number of valid reads required in both windows.
     """
     # Compare equal-length windows at the terminal UMI and just past the technical sequence.
@@ -299,24 +542,30 @@ class HelpArgumentParser(argparse.ArgumentParser):
 
 def parse_arguments():
     """Read and validate CLI options from sys.argv and return the parser and parsed arguments."""
-    # The parser also reports semantic errors, such as an invalid input path.
     parser = HelpArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            'Examples:\n'
-            '  python3 %(prog)s --r1 R1.fastq.gz --r2 R2.fastq.gz --out qc_fast\n'
-            '  python3 %(prog)s --r1 R1.fastq.gz --r2 R2.fastq.gz --mode full \\\n'
-            '      --pairs 100000 --out qc_full'
+            'Single-end example\n'
+            '  python3 %(prog)s --fastq reads.fastq.gz --reads 100000 --out qc_single\n\n'
+            'Paired-end example\n'
+            '  python3 %(prog)s --r1 R1.fastq.gz --r2 R2.fastq.gz --pairs 100000 \\\n'
+            '      --env umi-detect-fast.env --out qc_paired'
         ),
     )
-    parser.add_argument(
-        '--r1', type=Path, required=True, metavar='FASTQ',
-        help='Required first mate in plain FASTQ or gzip-compressed FASTQ (.gz).',
+    # The input flags select single-end or paired-end processing. --mode selects the analysis strategy.
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument(
+        '--fastq', type=Path, metavar='FASTQ',
+        help='One single-end FASTQ (plain or .gz). Use --reads to limit sampling.',
+    )
+    inputs.add_argument(
+        '--r1', type=Path, metavar='FASTQ',
+        help='Paired-end R1 FASTQ (plain or .gz). Supply --r2 and use --pairs to limit sampling.',
     )
     parser.add_argument(
-        '--r2', type=Path, required=True, metavar='FASTQ',
-        help='Required second mate in plain or gzip-compressed FASTQ. Read names and order must match R1.',
+        '--r2', type=Path, metavar='FASTQ',
+        help='Paired-end R2 FASTQ (plain or .gz). Read names and order must match R1.',
     )
     parser.add_argument(
         '--out', type=Path, required=True, metavar='DIR',
@@ -328,73 +577,108 @@ def parse_arguments():
              'after a successful run. no also keeps sampled FASTQs, diagnostic tables and tool logs.',
     )
     parser.add_argument(
-        '--mode', choices=['fast', 'full'], default='fast',
-        help='fast (default) screens FASTQ headers and read ends without alignment. '
+        '--mode', choices=['fast', 'full', 'auto'], default='fast',
+        help='fast (default) screens FASTQ headers and read ends without alignment, including known UMI sequences. '
              'full also analyzes alignments and can suggest arguments for umi_tools extract. '
-             'Full mode runs STAR on the sampled FASTQ pairs and requires pysam.',
+             'auto starts with fast and runs full if no reliable UMI layout is found. '
+             'For single-end input, each mode checks QuantSeq FWD and QIAseq miRNA signatures '
+             'after its general analysis leaves the UMI layout unresolved. '
+             'Full mode runs FastQC before STAR on the FASTQ sample and requires pysam.',
+    )
+    parser.add_argument(
+        '--reads', type=int, metavar='N',
+        help='With --fastq, analyze at most the first N reads. Defaults to SampleReads, then SamplePairs or 100000.',
     )
     parser.add_argument(
         '--pairs', type=int, metavar='N',
-        help='Analyze at most the first N synchronized pairs in file order. N must be a positive integer. '
-             'One pair is one R1 read and its R2 mate. If fewer pairs are available, analyze all of them. '
-             'By default, use SamplePairs from --env (100000 in the bundled configuration).',
+        help='With --r1 and --r2, analyze at most the first N synchronized pairs '
+             '(up to N records per file). Defaults to SamplePairs.',
     )
     parser.add_argument(
-        '--env', type=Path, default=Path(__file__).with_name('umi-detect.env'), metavar='FILE',
+        '--env', type=Path, metavar='FILE',
         help='Path to the Bash configuration for sampling, filters and external tools. '
-             'Default: umi-detect.env next to this script.',
+             'Single-end fast and auto default to umi-detect-fast.env. Single-end full requires --env. '
+             'Paired fast and full default to umi-detect.env. For an auto fallback, configure STAR and the reference.',
     )
     # Retain the parsed options for the run. Include the option name in path errors.
     args = parser.parse_args()
-    if args.pairs is not None and args.pairs < 1:
-        parser.error('--pairs must be a positive integer')
-    for option, path in (('--r1', args.r1), ('--r2', args.r2), ('--env', args.env)):
+    single_end = args.fastq is not None
+    if single_end and args.r2 is not None:
+        parser.error('--r2 requires --r1 and cannot be used with --fastq')
+    if not single_end and args.r2 is None:
+        parser.error('--r2 is required with --r1')
+    if single_end and args.pairs is not None:
+        parser.error('--pairs requires --r1 and --r2. Use --reads with --fastq.')
+    if not single_end and args.reads is not None:
+        parser.error('--reads requires --fastq. Use --pairs with --r1 and --r2.')
+    limit_option = '--reads' if single_end else '--pairs'
+    limit = args.reads if single_end else args.pairs
+    if limit is not None and limit < 1:
+        parser.error(f'{limit_option} must be a positive integer')
+    if args.env is None:
+        if single_end and args.mode == 'full':
+            parser.error('--env is required in full mode to configure STAR and the reference index')
+        default_env = 'umi-detect-fast.env' if single_end or args.mode == 'auto' else 'umi-detect.env'
+        args.env = Path(__file__).with_name(default_env)
+    inputs = (('--fastq', args.fastq),) if single_end else (('--r1', args.r1), ('--r2', args.r2))
+    for option, path in (*inputs, ('--env', args.env)):
         if not path.exists() or path.is_dir():
             parser.error(f'{option} must point to an existing file: {path}')
     return parser, args
 
 
-def sample_fastqs(args, pair_limit, max_end, out, fastq_paths):
-    """Read up to pair_limit synchronized pairs and write sampled FASTQs and diagnostic tables.
+def sample_fastqs(args, sample_limit, max_end, out, fastq_paths, *, single_end=False):
+    """Sample reads or synchronized pairs and write sampled FASTQs and diagnostic tables.
 
-    args supplies the input paths and mode. max_end limits diagnostic windows. out receives tables
-    and fastq_paths holds the two sampled FASTQ paths. Return the initial report, mate length
+    args supplies the input paths and mode. sample_limit caps the number of reads or pairs.
+    max_end limits diagnostic windows. out receives tables
+    and fastq_paths holds the sampled FASTQ paths. Return the initial report, per-file length
     counts and the read metadata cached for BAM analysis in full mode.
     """
     # Position counts and quality totals are in terminal-to-insert order for both ends.
-    position_counts = {end: [Counter() for _ in range(max_end)] for end in ENDS}
-    quality_totals = {end: [0] * max_end for end in ENDS}
-    # Keep separate read length counts for R1/R2 and barcode counts per mate and field.
-    read_lengths = [Counter(), Counter()]
+    ends = ENDS[:2] if single_end else ENDS
+    position_counts = {end: [Counter() for _ in range(max_end)] for end in ends}
+    quality_totals = {end: [0] * max_end for end in ends}
+    # Keep separate length counts for each input and barcode counts per mate and field.
+    read_lengths = [Counter() for _ in fastq_paths]
     header_counts = defaultdict(Counter)
+    legacy_colon_counts = Counter()
     # Include the configured maximum, even if it is absent from the standard k-mer sizes.
-    kmer_lengths = sorted({size for size in (3, 4, 6, 8, 10, 12, 16, 20, 24, 30, max_end)
+    library = load_umi_library()
+    kmer_lengths = sorted({size for size in (3, 4, 6, 8, 10, 12, 16, 20, 24, 30, max_end, *library)
                            if size <= max_end})
-    kmers = {end: {size: Counter() for size in kmer_lengths} for end in ENDS}
-    # Cache each mate's start, end, header barcodes and original length for BAM analysis.
+    kmers = {end: {size: Counter() for size in kmer_lengths} for end in ends}
+    # Cache each mate's end windows in full and auto so STAR can use the same sample.
     # Twice the maximum end length covers both a terminal window and its adjacent control.
     sampled = {}
+    cache_alignments = args.mode != 'fast'
     cache_length = 2 * max_end
-    pair_count = 0
+    sample_count = 0
     # zip_longest exposes a missing mate within the requested range.
-    pairs = itertools.islice(itertools.zip_longest(records(args.r1), records(args.r2)), pair_limit)
-    with fastq_paths[0].open('w') as r1_out, fastq_paths[1].open('w') as r2_out:
-        for pair in pairs:
-            if None in pair or name(pair[0][0]) != name(pair[1][0]):
+    inputs = ((read,) for read in records(args.fastq)) if single_end else itertools.zip_longest(
+        records(args.r1), records(args.r2),
+    )
+    with ExitStack() as stack:
+        streams = [stack.enter_context(path.open('w')) for path in fastq_paths]
+        for pair in itertools.islice(inputs, sample_limit):
+            if not single_end and (None in pair or name(pair[0][0]) != name(pair[1][0])):
                 raise ValueError('FASTQ files are not synchronized')
-            # Use a unique ID shared by the pair for matching STAR output back to this sample.
-            read_id = f'ud{pair_count + 1}'
-            if args.mode == 'full':
-                sampled[read_id] = tuple(
-                    (sequence[:cache_length], sequence[-cache_length:], header_tokens(header), len(sequence))
-                    for header, sequence, _, _ in pair
-                )
-            for mate_index, (read, stream) in enumerate(zip(pair, (r1_out, r2_out))):
+            # Use a sample ID for STAR and share it across mates in paired mode.
+            read_id = f'ud{sample_count + 1}'
+            views = []
+            for mate_index, (read, stream) in enumerate(zip(pair, streams)):
                 # The output stream belongs to this mate. Keep the input header for barcode counts.
                 header, sequence, _, quality = read
                 read_lengths[mate_index][len(sequence)] += 1
                 stream.write(f'@{read_id}\n{sequence}\n+\n{quality}\n')
-                for field, barcode in header_tokens(header).items():
+                barcodes = header_tokens(header, distinguish_legacy=True)
+                if 'legacy_colon' in barcodes:
+                    legacy_colon_counts[mate_index + 1] += 1
+                    # Keep the existing aggregate field for diagnostics and coordinate grouping.
+                    barcodes['colon_extra'] = barcodes.pop('legacy_colon')
+                if cache_alignments:
+                    views.append((sequence[:cache_length], sequence[-cache_length:], barcodes, len(sequence)))
+                for field, barcode in barcodes.items():
                     header_counts[(mate_index + 1, field)][barcode] += 1
                 for side in ('5prime', '3prime'):
                     # Orient position profiles from the terminal base inward. Keep k-mers in read order.
@@ -409,15 +693,17 @@ def sample_fastqs(args, pair_limit, max_end, out, fastq_paths):
                     for size, counts in kmers[end].items():
                         if len(sequence) >= size:
                             counts[endseq(sequence, side, size)] += 1
-            pair_count += 1
-    if not pair_count:
+            if cache_alignments:
+                sampled[read_id] = tuple(views)
+            sample_count += 1
+    if not sample_count:
         raise ValueError('Empty input')
 
     # Initialize shared report fields before adding the optional alignment results.
     report = {
-        'pairs': pair_count,
-        'sampling': 'first N synchronized pairs (not random)',
-        'mode': args.mode,
+        ('reads' if single_end else 'pairs'): sample_count,
+        'sampling': 'first N reads (not random)' if single_end else 'first N synchronized pairs (not random)',
+        'mode': 'fast' if args.mode == 'auto' else args.mode,
         'headers': [],
         'end_profiles': {},
         'warnings': [
@@ -426,11 +712,16 @@ def sample_fastqs(args, pair_limit, max_end, out, fastq_paths):
             'Header sample index is not normally a UMI.',
         ],
     }
+    if single_end:
+        report['layout'] = 'single_end'
     write_fastq_tables(out, position_counts, quality_totals, read_lengths, kmers, header_counts, report)
-    report['terminal_umi_candidates'] = terminal_umi_candidates(report['end_profiles'], read_lengths, pair_count)
-    report['umi_tools_pattern'] = weng_split_pattern(
-        report['terminal_umi_candidates'], fastq_paths, pair_count, max_end,
-    )
+    for field in report['headers']:
+        if field['field'] == 'colon_extra' and field['mate'] in legacy_colon_counts:
+            field['legacy_n'] = legacy_colon_counts[field['mate']]
+    report['terminal_umi_candidates'] = terminal_umi_candidates(report['end_profiles'], read_lengths, sample_count)
+    report['umi_tools_pattern'] = None if single_end else weng_split_pattern(fastq_paths, sample_count, max_end)
+    if report['umi_tools_pattern'] is None:
+        report['umi_tools_pattern'] = library_umi_pattern(kmers, read_lengths, fastq_paths, sample_count, library)
     return report, read_lengths, sampled
 
 
@@ -525,27 +816,107 @@ def round_json_floats(value):
     return value
 
 
+def find_header_candidates(headers):
+    """Return variable header labels, excluding the sample index."""
+    return [
+        {'mate': header['mate'], 'field': header['field'], 'unique': header['unique'], 'lengths': header['lengths']}
+        for header in headers if header['field'] != 'sample_index_field' and header['unique'] >= 10
+    ]
+
+
+def summarize_umi_layout(report, header_candidates):
+    """Return the inferred catalog layout and safe FASTQ preparation action."""
+    if header_candidates:
+        # Preserve all header evidence, including competing formats in a mixed file.
+        candidates = {(entry['mate'], entry['field']) for entry in header_candidates}
+        fields = []
+        for entry in report['headers']:
+            mate, field = entry['mate'], entry['field']
+            if (mate, field) not in candidates:
+                continue
+            header_format = field
+            if field == 'colon_extra' and entry.get('legacy_n'):
+                header_format = 'legacy_colon' if entry['legacy_n'] == entry['n'] else 'mixed_colon'
+            fields.append(dict(mate=mate, field=field, format=header_format,
+                               scheme_id=HEADER_SCHEMES.get(header_format), lengths=entry['lengths']))
+        schemes = {entry['scheme_id'] for entry in fields}
+        return dict(status='header', scheme_id=next(iter(schemes)) if len(schemes) == 1 else None,
+                    action='copy', header_fields=fields)
+
+    pattern = report['umi_tools_pattern']
+    if pattern:
+        if 'protocol' in pattern:
+            keys = ('end', 'umi_length', 'discard_length', 'umi_position', 'discard_trailing')
+            return dict(status='inline', scheme_id=pattern['protocol'], action='extract', components=[
+                {key: pattern[key] for key in keys if key in pattern},
+            ])
+        components = pattern.get('components', [pattern])
+        ends = tuple(part['end'] for part in components)
+        # A catalog ID requires the same lengths and spacer geometry as the catalog entry.
+        expected_length = 10 if len(components) == 1 else 5
+        scheme = None
+        if pattern.get('evidence', {}).get('method') == 'weng_locator_signature':
+            scheme = '15-weng-split'
+        elif all(part['umi_length'] == expected_length and part['discard_length'] == 0 for part in components):
+            scheme = TERMINAL_SCHEMES.get(ends)
+        return dict(status='inline', scheme_id=scheme, action='extract', components=[
+            {key: part[key] for key in ('end', 'umi_length', 'discard_length')} for part in components
+        ])
+
+    status = 'unresolved' if report['terminal_umi_candidates'] or report.get('clipping_candidates') else 'not_detected'
+    return dict(status=status, scheme_id=None, action='copy')
+
+
+def fast_layout_is_reliable(layout, sample_count):
+    """Return whether the fast layout can be used without alignment evidence."""
+    if layout['action'] == 'extract':
+        return True
+    if layout['status'] != 'header' or layout['scheme_id'] is None:
+        return False
+    # A few variable labels are enough to report a candidate, but not to skip alignment.
+    return all(len(field['lengths']) == 1
+               and sum(field['lengths'].values()) / sample_count >= AUTO_HEADER_MIN_FRACTION
+               for field in layout['header_fields'])
+
+
 def write_reports(out, report):
     """Finalize report and write its JSON and text versions under out.
 
     report contains the FASTQ diagnostics and any BAM diagnostics from the run. Return None.
     """
-    # Exclude the sample index from UMI hypotheses and record all reasons for review.
-    report['header_candidates'] = [
-        {'mate': header['mate'], 'field': header['field'], 'unique': header['unique'], 'lengths': header['lengths']}
-        for header in report['headers'] if header['field'] != 'sample_index_field' and header['unique'] >= 10
-    ]
+    report['header_candidates'] = find_header_candidates(report['headers'])
+    if 'reads' in report and report['header_candidates']:
+        report['warnings'].append(
+            'Candidate header UMIs are already in the read name or annotations. '
+            'Review these fields before extracting bases from sequences.'
+        )
     report['constant_motifs'] = constant_motifs(report['end_profiles'])
     candidate_fields = ('header_candidates', 'clipping_candidates', 'constant_motifs', 'terminal_umi_candidates')
-    report['conclusion'] = 'REVIEW_REQUIRED' if any(report.get(field) for field in candidate_fields) else 'INCONCLUSIVE'
+    has_evidence = report['umi_tools_pattern'] or any(report.get(field) for field in candidate_fields)
+    report['conclusion'] = 'REVIEW_REQUIRED' if has_evidence else 'INCONCLUSIVE'
+    layout = summarize_umi_layout(report, report['header_candidates'])
+    report['umi_layout'] = layout
     # Preserve calculation precision in memory and normalize only the stored JSON.
     (out / 'report.json').write_text(json.dumps(round_json_floats(report), indent=2) + '\n')
 
     # Present the run summary, candidate evidence and extraction arguments in reading order.
+    count_field = 'reads' if 'reads' in report else 'pairs'
     lines = [
-        f"Pairs: {report['pairs']}", f"Mode: {report['mode']}",
-        f"Conclusion: {report['conclusion']}", 'Header fields:',
+        f'{count_field.capitalize()}: {report[count_field]}',
     ]
+    if 'requested_mode' in report:
+        lines.append(f"Requested mode: {report['requested_mode']}")
+    lines.extend([
+        f"Mode: {report['mode']}",
+        f"Conclusion: {report['conclusion']}",
+        f"UMI layout: {layout['status']}",
+        f"UMI scheme: {layout['scheme_id'] or 'undetermined'}",
+        f"FASTQ action: {layout['action']}",
+    ])
+    for entry in layout.get('header_fields', []):
+        lengths = ', '.join(map(str, sorted(entry['lengths'], key=int)))
+        lines.append(f"Header UMI: R{entry['mate']} {entry['format']}, length(s) {lengths}")
+    lines.append('Header fields:')
     lines.extend(
         f"  R{header['mate']} {header['field']}: {header['unique']} distinct / {header['n']}"
         for header in report['headers']
@@ -559,17 +930,40 @@ def write_reports(out, report):
     for heading, field in sections:
         lines.append(heading)
         lines.extend(str(entry) for entry in report.get(field, []))
+    if 'fastqc' in report:
+        lines.append('FastQC technical-sequence diagnostics:')
+        for mate, findings in report['fastqc'].items():
+            lines.append(f'  {mate}: {findings["module_status"]}')
+            for adapter in findings['adapter_content']:
+                lines.append(f'    {adapter["name"]} ({adapter["sequence"]}): up to {adapter["max_percent"]:.6g}%')
+            for entry in findings['known_overrepresented_sequences']:
+                lines.append(f'    {entry["sequence"]}: {entry["percent"]:.6g}% ({entry["possible_source"]})')
+            for name, count in findings.get('protocol_motif_counts', {}).items():
+                lines.append(f'    {name} landmark in sampled FASTQ: {count} reads')
     pattern = report['umi_tools_pattern']
-    if pattern:
-        # Report the location and trim length separately for each component of a split UMI.
-        layout_description = ' + '.join(
-            f"{component['end']}, {component['umi_length']} terminal UMI bases, "
-            f"{component['discard_length']} adjacent bases to discard"
-            for component in pattern.get('components', [pattern])
-        )
+    if pattern and layout['action'] == 'extract':
+        if pattern.get('protocol') == 'qiaseq-mirna':
+            minimum, maximum = pattern['insert_lengths']
+            layout_description = (f"R1 insert of {minimum}–{maximum} bases, anchor {pattern['motif']}, "
+                                  f"{pattern['umi_length']} UMI bases, and optional trailing sequence")
+        else:
+            # Report the location and trim length separately for each component of a split UMI.
+            layout_description = ' + '.join(
+                f"{component['end']}, {component['umi_length']} terminal UMI bases, "
+                f"{component['discard_length']} adjacent bases to discard"
+                for component in pattern.get('components', [pattern])
+            )
+            if pattern.get('protocol') == 'quantseq-fwd':
+                layout_description += f" ({pattern['motif']})"
         lines.append(f"Inferred layout: {layout_description}.")
-        if pattern.get('layout') == 'split':
+        if 'protocol' in pattern:
+            evidence = pattern['evidence']
+            lines.append(f"Protocol signature: {evidence['matching_reads']}/{evidence['sampled_reads']} reads "
+                         f"({evidence['matching_fraction']:.2%}), {evidence['unique_umis']} distinct UMIs.")
+        elif pattern.get('layout') == 'split':
             lines.append(f"Split UMI evidence: {pattern['evidence']}")
+        elif pattern.get('evidence', {}).get('method') == 'umi_library_exact_match':
+            lines.append(f"UMI library evidence: {pattern['evidence']}")
         lines.extend([
             'Suggested umi_tools extract arguments (review inferred layout before use):',
             pattern['umi_tools_shell_args'],
@@ -591,15 +985,17 @@ def clean_intermediate_files(out, fastqc_reports=()):
             entry.unlink()
 
 
-def collect_alignments(path, sampled, min_mapq, pysam):
-    """Read the BAM at path with pysam and return clip counts, pairs by coordinates and read count.
+def collect_alignments(path, sampled, min_mapq, pysam, *, single_end=False):
+    """Read the BAM at path with pysam and return clip counts, coordinate groups and read count.
 
     sampled identifies the diagnostic reads and stores their original lengths. min_mapq is
     the minimum alignment quality. Only eligible primary alignments contribute to the results.
     """
-    # Clips are counted per read end. Groups contain complete pairs in R1/R2 coordinate order.
-    clips = {end: Counter() for end in ENDS}
+    # Clips are counted per read end in the original orientation.
+    ends = ENDS[:2] if single_end else ENDS
+    clips = {end: Counter() for end in ends}
     groups = defaultdict(list)
+    expected_paired = not single_end
     # Mate records can be far apart in unsorted output. Store the first mate until the second arrives.
     pending_mates = {}
     seen_mates = set()
@@ -607,7 +1003,7 @@ def collect_alignments(path, sampled, min_mapq, pysam):
         for alignment in bam.fetch(until_eof=True):
             if (alignment.query_name not in sampled or alignment.is_unmapped or alignment.is_secondary
                     or alignment.is_supplementary or alignment.mapping_quality < min_mapq
-                    or not alignment.cigartuples or not alignment.is_paired):
+                    or not alignment.cigartuples or alignment.is_paired != expected_paired):
                 continue
             if alignment.has_tag('NH') and alignment.get_tag('NH') != 1:
                 continue
@@ -617,7 +1013,7 @@ def collect_alignments(path, sampled, min_mapq, pysam):
                 continue
             # Use the sampled mate length to reject alignments with a different read sequence length.
             read_id = alignment.query_name
-            mate_index = 1 if alignment.is_read2 else 0
+            mate_index = int(expected_paired and alignment.is_read2)
             original_length = sampled[read_id][mate_index][3]
             if alignment.query_length != original_length:
                 continue
@@ -633,11 +1029,14 @@ def collect_alignments(path, sampled, min_mapq, pysam):
             clips[f'R{mate_index + 1}_5prime'][clip_5prime] += 1
             clips[f'R{mate_index + 1}_3prime'][clip_3prime] += 1
 
-            # Group by observed aligned boundaries and splice blocks, with both mate strands retained.
+            # Group by aligned boundaries, strand and blocks. Paired runs also require the mate.
             coordinates = (
                 alignment.reference_id, alignment.reference_start, alignment.reference_end,
                 alignment.is_reverse, tuple(alignment.get_blocks()),
             )
+            if single_end:
+                groups[coordinates].append(read_id)
+                continue
             pending = pending_mates.pop(read_id, None)
             if pending is None:
                 pending_mates[read_id] = (mate_index, coordinates)
@@ -690,7 +1089,8 @@ def group_end_labels(group, sampled, mate_index, side, length, use_control):
     return labels
 
 
-def analyze_bam(path, sampled, max_end, min_mapq, min_group_size, out, report, pysam, read_lengths):
+def analyze_bam(path, sampled, max_end, min_mapq, min_group_size, out, report, pysam, read_lengths,
+                *, single_end=False):
     """Analyze the STAR BAM at path, write alignment TSVs under out and update report in place.
 
     sampled and read_lengths describe the FASTQ sample. max_end limits clipping hypotheses.
@@ -698,7 +1098,7 @@ def analyze_bam(path, sampled, max_end, min_mapq, min_group_size, out, report, p
     Return None.
     """
     # Keep the most frequent qualifying nonzero clipping length per end as a hypothesis.
-    clips, groups, matched_reads = collect_alignments(path, sampled, min_mapq, pysam)
+    clips, groups, matched_reads = collect_alignments(path, sampled, min_mapq, pysam, single_end=single_end)
     clip_rows = []
     candidates = []
     for end, counts in clips.items():
@@ -713,7 +1113,7 @@ def analyze_bam(path, sampled, max_end, min_mapq, min_group_size, out, report, p
     tsv(out / 'softclip.tsv', ['end', 'length', 'count', 'fraction'], clip_rows)
     report['clipping_candidates'] = candidates
     report['matched_bam_primary_reads'] = matched_reads
-    report['eligible_pairs'] = sum(map(len, groups.values()))
+    report['eligible_reads' if single_end else 'eligible_pairs'] = sum(map(len, groups.values()))
     if not matched_reads:
         report['warnings'].append('No STAR alignments passed the BAM read filters. Check the STAR log and MinMAPQ.')
 
@@ -750,7 +1150,7 @@ def analyze_bam(path, sampled, max_end, min_mapq, min_group_size, out, report, p
             )
             rows.append([end, clip_length, label_type, *group_label_counts(label_sets, min_group_size)])
 
-    for mate_index in range(2):
+    for mate_index in range(len(read_lengths)):
         # Include the sample index among header fields as a control.
         fields = sorted({field for mates in sampled.values() for field in mates[mate_index][2]})
         for field in fields:
@@ -813,11 +1213,22 @@ def main():
     """Run FASTQ and optional STAR diagnostics using sys.argv. Return None."""
     # Command-line sample size overrides the configured default.
     parser, args = parse_arguments()
+    single_end = args.fastq is not None
     settings = config(args.env)
-    pair_limit = args.pairs if args.pairs is not None else int(settings['SamplePairs'])
+    run_fastqc_setting = settings.get('RunFastQC', 'no')
+    if run_fastqc_setting not in ('yes', 'no'):
+        raise ValueError('RunFastQC must be yes or no')
+    if single_end:
+        sample_setting = 'SampleReads'
+        sample_limit = args.reads if args.reads is not None else int(
+            settings.get('SampleReads', settings.get('SamplePairs', '100000')),
+        )
+    else:
+        sample_setting = 'SamplePairs'
+        sample_limit = args.pairs if args.pairs is not None else int(settings['SamplePairs'])
     max_end = int(settings['MaxEnd'])
-    if pair_limit < 1 or not 1 <= max_end <= 100:
-        raise ValueError('Invalid SamplePairs or MaxEnd')
+    if sample_limit < 1 or not 1 <= max_end <= 100:
+        raise ValueError(f'Invalid {sample_setting} or MaxEnd')
 
     # Create a fresh run directory and give work files predictable names.
     out = args.out.resolve()
@@ -825,30 +1236,34 @@ def main():
         out.mkdir(parents=True, exist_ok=False)
     except FileExistsError:
         parser.error(f'--out must point to a new directory: {out}')
-    fastq_paths = (out / 'sample_R1.fastq', out / 'sample_R2.fastq')
-    report, read_lengths, sampled = sample_fastqs(args, pair_limit, max_end, out, fastq_paths)
+    fastq_paths = (out / 'sample_R1.fastq',) if single_end else (out / 'sample_R1.fastq', out / 'sample_R2.fastq')
+    report, read_lengths, sampled = sample_fastqs(
+        args, sample_limit, max_end, out, fastq_paths, single_end=single_end,
+    )
+    if args.mode == 'auto':
+        fast_layout = summarize_umi_layout(report, find_header_candidates(report['headers']))
+        report['requested_mode'] = 'auto'
+        report['fast_umi_layout'] = fast_layout
+        count_field = 'reads' if single_end else 'pairs'
+        if not fast_layout_is_reliable(fast_layout, report[count_field]):
+            if not settings.get('STAR_PATH') or not (settings.get('ref_STAR_index') or settings.get('ref_base_final')):
+                raise ValueError('Auto mode needs full analysis. Set STAR_PATH and ref_STAR_index or ref_base_final in --env.')
+            report['mode'] = 'full'
+            print('Auto mode: fast did not find a reliable UMI layout. Running full analysis.', file=sys.stderr)
 
     # Track the FastQC reports to retain after a successful analysis.
-    fastqc_reports = []
-    if int(settings.get('RunFastQC', '0')):
-        # FastQC uses the same sampled reads as the built-in diagnostics.
-        fastqc_command = [
-            executable(settings, 'FASTQC_PATH', 'fastqc'),
-            '--threads', settings['NThreads'], '--outdir', str(out), *map(str, fastq_paths),
-        ]
-        run_logged(fastqc_command, out / 'fastqc.log', settings)
-        fastqc_reports = [
-            f'{path.stem}_fastqc.{extension}'
-            for path in fastq_paths for extension in ('html', 'zip')
-        ]
-    if args.mode == 'full':
+    fastqc_reports = (run_fastqc(settings, out, fastq_paths, report)
+                      if report['mode'] == 'full' or run_fastqc_setting == 'yes' else [])
+    if report['mode'] == 'full':
         # Import pysam only for alignment analysis. STAR's local alignment retains soft clipping.
         import pysam
 
+        star = executable(settings, 'STAR_PATH', 'STAR')
+        index = ensure_star_index(settings, star, out / 'star_index.log')
         star_command = [
-            executable(settings, 'STAR_PATH', 'STAR'),
+            star,
             '--runThreadN', settings['NThreads'],
-            '--genomeDir', settings['ref_STAR_index'],
+            '--genomeDir', str(index),
             '--readFilesIn', *map(str, fastq_paths),
             '--alignEndsType', 'Local', '--outSAMtype', 'BAM', 'Unsorted',
             '--outFileNamePrefix', str(out / 'star_'),
@@ -856,17 +1271,24 @@ def main():
         run_logged(star_command, out / 'star.log', settings)
         analyze_bam(
             out / 'star_Aligned.out.bam', sampled, max_end, int(settings['MinMAPQ']),
-            int(settings['MinGroupSize']), out, report, pysam, read_lengths,
+            int(settings['MinGroupSize']), out, report, pysam, read_lengths, single_end=single_end,
         )
+    if single_end and report['umi_tools_pattern'] is None and not find_header_candidates(report['headers']):
+        report['umi_tools_pattern'] = protocol_umi_pattern(fastq_paths[0], report['reads'])
     write_reports(out, report)
     if args.clean == 'yes':
         clean_intermediate_files(out, fastqc_reports)
     print(out / 'report.txt')
 
 
-if __name__ == '__main__':
+def run_cli():
+    """Run the detector CLI and print a diagnostic if processing fails."""
     try:
         main()
     except (ValueError, OSError, KeyError, ImportError, subprocess.CalledProcessError) as error:
         print(f'ERROR: {error}', file=sys.stderr)
         sys.exit(1)
+
+
+if __name__ == '__main__':
+    run_cli()

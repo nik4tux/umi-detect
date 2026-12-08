@@ -1,0 +1,35 @@
+# IDT xGen cfDNA & FFPE DNA Library Prep MC Kit, RUO22-1622_001, Appendix A.
+# https://www.idtdna.com/page/wp-content/uploads/2025/10/xgen-cfdna-and-ffpe-dna-library-prep-mc-kit-with-adept-compatibility-kit-for-aviti-sequencing-demonstrated-protocol.pdf#page=15
+# Sequences are in UMI_1 through UMI_32 order.
+GAGACGAT
+TTCCAAGG
+CGCATGAT
+ACGGAACA
+CGGCTAAT
+GCTATCCT
+TGGACTCT
+ATCCAGAG
+CTTAGGAC
+GTGCCATA
+TCGCTGTT
+TTCGTTGG
+AAGCACTG
+GTCGAAGA
+ACCACGAT
+GATTACCG
+GCACAACT
+GCGTCATT
+GAAGGAAG
+ACTGAGGT
+TGAAGACG
+GTTACGCA
+AGCGTGTT
+GATCGAGT
+TTGCGAAG
+CTGTTGAC
+GATGTGTG
+ACGTTCAG
+TTGCAGAC
+CAATGTGG
+ACGACTTG
+ACTAGGAG
